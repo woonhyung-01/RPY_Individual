@@ -27,7 +27,8 @@ public class UiManager : MonoBehaviour
 
     [Header("결과창 팝업 이징 설정 (EaseOut / EaseIn)")]
     [SerializeField] private RectTransform resultPopupTarget;
-    [SerializeField, Min(0.05f)] private float resultPopupDuration = 0.25f;
+    [SerializeField, Min(0.05f)] private float showDuration = 0.5f;
+    [SerializeField, Min(0.05f)] private float hideDuration = 0.4f;
 
     [Header("GameOver 결과창 텍스트")]
     public TMP_Text gameOverTitleText;
@@ -518,7 +519,7 @@ public class UiManager : MonoBehaviour
         CanvasGroup group = GetOrAddResultCanvasGroup();
 
         float elapsed = 0f;
-        float duration = Mathf.Max(0.05f, resultPopupDuration);
+        float duration = Mathf.Max(0.05f, show ? showDuration : hideDuration);
 
         SetResultInteractable(group, false);
         ApplyResultVisual(target, group, show ? 0f : 1f, show ? 0f : 1f);
