@@ -9,12 +9,18 @@ public class CageSkeleton : Monster
     private Vector2 centerPos;
     private bool isInitialized = false;
 
+    protected override void OnEnable()
+    {
+        base.OnEnable();
+        isInitialized = false;
+    }
+
     public void Initialize(Vector2 cageCenter, float duration, float shrinkSpeedOverride)
     {
         centerPos = cageCenter;
         if (shrinkSpeedOverride > 0f) shrinkSpeed = shrinkSpeedOverride;
         isInitialized = true;
-        Destroy(gameObject, duration);
+        ScheduleReturnToPool(duration);
     }
 
     protected override void Update()
@@ -31,7 +37,6 @@ public class CageSkeleton : Monster
             transform.position = centerPos - dir * nextRadius;
         }
 
-        // 필요하면 수축 방향에 맞춰 좌우 반전 적용 가능
         if (spriteRenderer != null && Mathf.Abs(toCenter.x) > 0.01f)
         {
             spriteRenderer.flipX = toCenter.x < 0f;

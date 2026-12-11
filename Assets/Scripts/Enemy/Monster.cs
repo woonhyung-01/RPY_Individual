@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 
 public class Monster : MonoBehaviour, IDamageable
@@ -34,14 +35,46 @@ public class Monster : MonoBehaviour, IDamageable
 
     private float nextAttackTime;
 
+    protected bool isDead = false;
+
+    private MonsterSpawner spawner;
+    private Coroutine releaseCoroutine;
 
     protected virtual void Awake()
     {
         spriteRenderer = GetComponent<SpriteRenderer>();
         hitFlash = GetComponent<HitFlash>();
+        spawner = FindFirstObjectByType<MonsterSpawner>();
+    }
+
+    protected virtual void OnEnable()
+    {
+        StopReleaseCoroutine();
+        isDead = false;
+        slowMultiplier = 1f;
+        avoidDirection = 0;
+        nextAttackTime = 0f;
+
+        if (playerTarget == null)
+        {
+            FindPlayerTarget();
+        }
+    }
+
+    protected virtual void OnDisable()
+    {
+        StopReleaseCoroutine();
     }
 
     protected virtual void Start()
+    {
+        if (playerTarget == null)
+        {
+            FindPlayerTarget();
+        }
+    }
+
+    private void FindPlayerTarget()
     {
         GameObject playerObj = GameObject.FindWithTag("Player");
         if (playerObj != null)
@@ -75,8 +108,19 @@ public class Monster : MonoBehaviour, IDamageable
         }
     }
 
-    public void Setup(MonsterData data, UiManager uiManager)
+    public void SetSpawner(MonsterSpawner ownerSpawner)
     {
+        spawner = ownerSpawner;
+    }
+
+    public virtual void Setup(MonsterData data, UiManager uiManager)
+    {
+        StopReleaseCoroutine();
+        isDead = false;
+        slowMultiplier = 1f;
+        avoidDirection = 0;
+        nextAttackTime = 0f;
+
         monsterData = data;
         this.uiManager = uiManager;
 
@@ -85,8 +129,6 @@ public class Monster : MonoBehaviour, IDamageable
         moveSpeed = data.speed;
         attackTime = data.attackTime;
     }
-
-    protected bool isDead = false;
 
     public void AddBaseHealthFraction(float fraction)
     {
@@ -109,7 +151,10 @@ public class Monster : MonoBehaviour, IDamageable
 
         health -= damage;
 
-        hitFlash.Flash();
+        if (hitFlash != null)
+        {
+            hitFlash.Flash();
+        }
 
         if (health <= 0)
         {
@@ -122,23 +167,67 @@ public class Monster : MonoBehaviour, IDamageable
         }
     }
 
-
     public virtual void Die()
     {
         moveSpeed = 0f;
         if (this is Boss) GameAudio.Play("boss_death");
         else if (this is EliteMonster) GameAudio.Play("elite_death");
         else GameAudio.Play("monster_death", 0.32f, 0.15f);
+
         int percent = 100;
         int randomValue = Random.Range(0, percent);
-        uiManager.UpdateKillCount(1);
+
+        if (uiManager != null)
+        {
+            uiManager.UpdateKillCount(1);
+        }
 
         if (expGem != null && randomValue < 70)
         {
             Instantiate(expGem, transform.position, Quaternion.identity);
         }
 
-        Destroy(gameObject, 0.5f);
+        ScheduleReturnToPool(0.5f);
+    }
+
+    protected void ScheduleReturnToPool(float delay)
+    {
+        StopReleaseCoroutine();
+        if (!gameObject.activeInHierarchy)
+        {
+            ReturnToPoolImmediate();
+            return;
+        }
+
+        releaseCoroutine = StartCoroutine(ReturnAfterDelay(delay));
+    }
+
+    private IEnumerator ReturnAfterDelay(float delay)
+    {
+        yield return new WaitForSeconds(delay);
+        releaseCoroutine = null;
+        ReturnToPoolImmediate();
+    }
+
+    private void StopReleaseCoroutine()
+    {
+        if (releaseCoroutine != null)
+        {
+            StopCoroutine(releaseCoroutine);
+            releaseCoroutine = null;
+        }
+    }
+
+    protected virtual void ReturnToPoolImmediate()
+    {
+        if (spawner != null)
+        {
+            spawner.ReturnMonsterToPool(this);
+        }
+        else
+        {
+            Destroy(gameObject);
+        }
     }
 
     private void OnCollisionStay2D(Collision2D collision)
@@ -165,6 +254,7 @@ public class Monster : MonoBehaviour, IDamageable
     {
         slowMultiplier = 1f;
     }
+
     private Vector2 AvoidObstacle(Vector2 direction)
     {
         if (!HasObstacle(direction))

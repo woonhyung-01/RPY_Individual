@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Pool;
 
 public class MonsterSpawner : MonoBehaviour
 {
@@ -36,6 +37,11 @@ public class MonsterSpawner : MonoBehaviour
 
     private readonly List<Monster> monsters = new List<Monster>();
 
+    // 프리팹별 오브젝트 풀 관리
+    private readonly Dictionary<Monster, ObjectPool<Monster>> monsterPools = new Dictionary<Monster, ObjectPool<Monster>>();
+    private readonly Dictionary<Monster, Monster> instanceToPrefab = new Dictionary<Monster, Monster>();
+    private ObjectPool<CageSkeleton> cagePool;
+
     private Camera mainCam;
     private Transform playerTransform;
 
@@ -58,20 +64,136 @@ public class MonsterSpawner : MonoBehaviour
 
     private bool hasStarted = false;
 
-
     private void Awake()
     {
         mainCam = Camera.main;
         uiManager = FindFirstObjectByType<UiManager>();
 
         GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
-
         if (playerObj != null)
         {
             playerTransform = playerObj.transform;
         }
 
         CategorizeMonsters();
+        InitializePools();
+    }
+
+    private void InitializePools()
+    {
+        monsterPools.Clear();
+        instanceToPrefab.Clear();
+
+        for (int i = 0; i < monsterPrefabs.Length; i++)
+        {
+            Monster prefab = monsterPrefabs[i];
+            if (prefab == null || prefab is Boss || monsterPools.ContainsKey(prefab)) continue;
+
+            Monster capturedPrefab = prefab;
+            var pool = new ObjectPool<Monster>(
+                createFunc: () =>
+                {
+                    Monster instance = Instantiate(capturedPrefab);
+                    instanceToPrefab[instance] = capturedPrefab;
+                    instance.gameObject.SetActive(false);
+                    return instance;
+                },
+                actionOnGet: instance =>
+                {
+                    instance.gameObject.SetActive(true);
+                },
+                actionOnRelease: instance =>
+                {
+                    if (instance != null)
+                    {
+                        instance.gameObject.SetActive(false);
+                    }
+                },
+                actionOnDestroy: instance =>
+                {
+                    if (instance != null)
+                    {
+                        instanceToPrefab.Remove(instance);
+                        Destroy(instance.gameObject);
+                    }
+                },
+                collectionCheck: false,
+                defaultCapacity: 20,
+                maxSize: 200
+            );
+
+            monsterPools.Add(capturedPrefab, pool);
+        }
+
+        if (cageMonsterPrefab != null)
+        {
+            cagePool = new ObjectPool<CageSkeleton>(
+                createFunc: () =>
+                {
+                    CageSkeleton instance = Instantiate(cageMonsterPrefab);
+                    instance.gameObject.SetActive(false);
+                    return instance;
+                },
+                actionOnGet: instance =>
+                {
+                    instance.gameObject.SetActive(true);
+                },
+                actionOnRelease: instance =>
+                {
+                    if (instance != null)
+                    {
+                        instance.gameObject.SetActive(false);
+                    }
+                },
+                actionOnDestroy: instance =>
+                {
+                    if (instance != null)
+                    {
+                        Destroy(instance.gameObject);
+                    }
+                },
+                collectionCheck: false,
+                defaultCapacity: 32,
+                maxSize: 128
+            );
+        }
+    }
+
+    private Monster GetPooledMonster(Monster prefab, Vector2 position)
+    {
+        if (prefab == null || !monsterPools.TryGetValue(prefab, out ObjectPool<Monster> pool))
+        {
+            Monster fallback = Instantiate(prefab, position, Quaternion.identity);
+            fallback.SetSpawner(this);
+            return fallback;
+        }
+
+        Monster instance = pool.Get();
+        instance.SetSpawner(this);
+        instance.transform.SetPositionAndRotation(position, Quaternion.identity);
+        return instance;
+    }
+
+    public void ReturnMonsterToPool(Monster monster)
+    {
+        if (monster == null) return;
+
+        monsters.Remove(monster);
+
+        if (monster is CageSkeleton cage && cagePool != null)
+        {
+            cagePool.Release(cage);
+            return;
+        }
+
+        if (instanceToPrefab.TryGetValue(monster, out Monster prefab) &&
+            monsterPools.TryGetValue(prefab, out ObjectPool<Monster> pool))
+        {
+            pool.Release(monster);
+            return;
+        }
+
+        Destroy(monster.gameObject);
     }
 
     // 몬스터 타입 분류
@@ -121,13 +243,14 @@ public class MonsterSpawner : MonoBehaviour
             SpawnWave();
         }
 
-        monsters.RemoveAll(monster => monster == null);
+        monsters.RemoveAll(monster => monster == null || !monster.gameObject.activeInHierarchy);
 
         int previousCountdown = Mathf.CeilToInt(bossSpawnTime - playTime);
         playTime += Time.deltaTime;
         int countdown = Mathf.CeilToInt(bossSpawnTime - playTime);
         if (bossIndex >= 0 && countdown < previousCountdown && countdown >= 1 && countdown <= 3)
             GameAudio.Play("countdown", 0.75f);
+
         int elapsedSteps = Mathf.FloorToInt(playTime / HealthGrowthInterval);
         if (healthGrowthPerStep > 0f && elapsedSteps > healthGrowthSteps)
         {
@@ -147,7 +270,6 @@ public class MonsterSpawner : MonoBehaviour
         }
 
         timer += Time.deltaTime;
-
         if (timer >= spawnInterval)
         {
             SpawnWave();
@@ -156,7 +278,6 @@ public class MonsterSpawner : MonoBehaviour
 
         // 뼈 감옥 이벤트
         eliteEventTimer += Time.deltaTime;
-
         if (eliteEventTimer >= eilteEventInterval && playTime >= nextEliteSpawnAttempt)
         {
             if (TrySpawnEliteCageEvent())
@@ -199,15 +320,12 @@ public class MonsterSpawner : MonoBehaviour
         if (normalIndex.Count == 0) return false;
 
         Vector2? spawnPos = GetRandomOutOfScreenPosition();
-
         if (!spawnPos.HasValue) return false;
 
-        int selectedIndex = normalIndex[Random.Range(0, normalIndex.Count)];
+        int selectedIndex = normalIndex[UnityEngine.Random.Range(0, normalIndex.Count)];
 
-        Monster monster = Instantiate(monsterPrefabs[selectedIndex], spawnPos.Value, Quaternion.identity);
-
+        Monster monster = GetPooledMonster(monsterPrefabs[selectedIndex], spawnPos.Value);
         SetupWaveMonster(monster, monsterDatas[selectedIndex]);
-
         monsters.Add(monster);
 
         return true;
@@ -222,13 +340,13 @@ public class MonsterSpawner : MonoBehaviour
         Vector2? elitePos = GetValidInnerCagePosition(centerPos, cageRadius * 0.75f, minMonsterDistanceFromPlayer);
         if (!elitePos.HasValue) return false;
 
-        int selectedElite = eliteIndex[Random.Range(0, eliteIndex.Count)];
-        Monster elite = Instantiate(monsterPrefabs[selectedElite], elitePos.Value, Quaternion.identity);
+        int selectedElite = eliteIndex[UnityEngine.Random.Range(0, eliteIndex.Count)];
+        Monster elite = GetPooledMonster(monsterPrefabs[selectedElite], elitePos.Value);
         SetupWaveMonster(elite, monsterDatas[selectedElite]);
         monsters.Add(elite);
 
         // 원형 뼈 감옥 생성
-        if (cageMonsterPrefab != null && cageMonsterData != null && backgroundRenderer != null)
+        if (cagePool != null && cageMonsterData != null && backgroundRenderer != null)
         {
             int count = Mathf.RoundToInt(cageCount);
             Bounds mapBounds = backgroundRenderer.bounds;
@@ -238,7 +356,6 @@ public class MonsterSpawner : MonoBehaviour
             for (int i = 0; i < count; i++)
             {
                 float angle = i * Mathf.PI * 2f / count;
-
                 Vector2 spawnPos = centerPos + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * cageRadius;
 
                 spawnPos.x = Mathf.Clamp(spawnPos.x, mapBounds.min.x, mapBounds.max.x);
@@ -248,8 +365,9 @@ public class MonsterSpawner : MonoBehaviour
                     occupiedPositions.Exists(position => (position - spawnPos).sqrMagnitude < 1f))
                     continue;
 
-                CageSkeleton cageMob = Instantiate(cageMonsterPrefab, spawnPos, Quaternion.identity);
-
+                CageSkeleton cageMob = cagePool.Get();
+                cageMob.SetSpawner(this);
+                cageMob.transform.SetPositionAndRotation(spawnPos, Quaternion.identity);
                 cageMob.Initialize(centerPos, cageDuration, cageShrinkSpeed);
                 SetupWaveMonster(cageMob, cageMonsterData);
                 monsters.Add(cageMob);
@@ -262,16 +380,12 @@ public class MonsterSpawner : MonoBehaviour
         {
             for (int i = 0; i < cageInnerNormalCount; i++)
             {
-                int selectedNormal = normalIndex[Random.Range(0, normalIndex.Count)];
-
+                int selectedNormal = normalIndex[UnityEngine.Random.Range(0, normalIndex.Count)];
                 Vector2? normalPos = GetValidInnerCagePosition(centerPos, cageRadius * 0.8f, minMonsterDistanceFromPlayer);
-
                 if (!normalPos.HasValue) continue;
 
-                Monster normal = Instantiate(monsterPrefabs[selectedNormal], normalPos.Value, Quaternion.identity);
-
+                Monster normal = GetPooledMonster(monsterPrefabs[selectedNormal], normalPos.Value);
                 SetupWaveMonster(normal, monsterDatas[selectedNormal]);
-
                 monsters.Add(normal);
             }
         }
@@ -286,8 +400,7 @@ public class MonsterSpawner : MonoBehaviour
 
         for (int i = 0; i < 25; i++)
         {
-            Vector2 candidate = center + Random.insideUnitCircle * maxRadius;
-
+            Vector2 candidate = center + UnityEngine.Random.insideUnitCircle * maxRadius;
             if (!IsValidSpawnPosition(candidate)) continue;
 
             if (Vector2.Distance(candidate, playerTransform.position) >= minDistanceFromPlayer)
@@ -299,33 +412,31 @@ public class MonsterSpawner : MonoBehaviour
         return null;
     }
 
-    // 보스 생성
     private void SetupWaveMonster(Monster monster, MonsterData data)
     {
         monster.Setup(data, uiManager);
         monster.AddBaseHealthFraction(healthGrowthPerStep * healthGrowthSteps);
     }
 
+    // 보스 생성
     private bool SpawnBoss()
     {
         if (bossIndex == -1) return false;
 
         Vector2? spawnPos = GetRandomOutOfScreenPosition() ?? GetFallbackBossPosition();
-
         if (!spawnPos.HasValue) return false;
 
         Boss boss = Instantiate((Boss)monsterPrefabs[bossIndex], spawnPos.Value, Quaternion.identity);
-
         boss.Setup(monsterDatas[bossIndex], uiManager);
         boss.health *= bossHealthMultiplier;
         boss.moveSpeed *= bossSpeedMultiplier;
         boss.SetSpawnInvulnerability(bossSpawnInvulnerabilityDuration);
 
-        foreach (Monster monster in monsters)
+        for (int i = monsters.Count - 1; i >= 0; i--)
         {
+            Monster monster = monsters[i];
             if (monster == null) continue;
-            monster.gameObject.SetActive(false);
-            Destroy(monster.gameObject);
+            ReturnMonsterToPool(monster);
         }
         monsters.Clear();
         monsters.Add(boss);
@@ -370,14 +481,12 @@ public class MonsterSpawner : MonoBehaviour
         if (backgroundRenderer == null || mainCam == null) return null;
 
         Bounds bgBounds = backgroundRenderer.bounds;
-
         bgBounds.Expand(new Vector3(-spawnPadding * 2f, -spawnPadding * 2f, 0f));
 
         if (bgBounds.size.x <= 0f || bgBounds.size.y <= 0f) return null;
 
         float camHeight = mainCam.orthographicSize;
         float camWidth = camHeight * mainCam.aspect;
-
         Vector2 camPos = mainCam.transform.position;
 
         float viewMinX = camPos.x - camWidth - spawnPosition;
@@ -392,25 +501,18 @@ public class MonsterSpawner : MonoBehaviour
 
         List<Rect> rects = new List<Rect>();
 
-        // 화면 위쪽
         if (bgBounds.max.y > viewMaxY)
         {
             rects.Add(Rect.MinMaxRect(bgBounds.min.x, viewMaxY, bgBounds.max.x, bgBounds.max.y));
         }
-
-        // 화면 아래쪽
         if (bgBounds.min.y < viewMinY)
         {
             rects.Add(Rect.MinMaxRect(bgBounds.min.x, bgBounds.min.y, bgBounds.max.x, viewMinY));
         }
-
-        // 화면 오른쪽
         if (bgBounds.max.x > viewMaxX && viewMaxY > viewMinY)
         {
             rects.Add(Rect.MinMaxRect(viewMaxX, viewMinY, bgBounds.max.x, viewMaxY));
         }
-
-        // 화면 왼쪽
         if (bgBounds.min.x < viewMinX && viewMaxY > viewMinY)
         {
             rects.Add(Rect.MinMaxRect(bgBounds.min.x, viewMinY, viewMinX, viewMaxY));
@@ -420,9 +522,8 @@ public class MonsterSpawner : MonoBehaviour
 
         for (int i = 0; i < 30; i++)
         {
-            Rect chosen = rects[Random.Range(0, rects.Count)];
-
-            Vector2 position = new Vector2(Random.Range(chosen.xMin, chosen.xMax), Random.Range(chosen.yMin, chosen.yMax));
+            Rect chosen = rects[UnityEngine.Random.Range(0, rects.Count)];
+            Vector2 position = new Vector2(UnityEngine.Random.Range(chosen.xMin, chosen.xMax), UnityEngine.Random.Range(chosen.yMin, chosen.yMax));
 
             if (IsValidSpawnPosition(position))
             {
