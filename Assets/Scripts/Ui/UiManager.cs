@@ -25,6 +25,10 @@ public class UiManager : MonoBehaviour
     public GameObject treasurePanel;
     [SerializeField] private ShopManager shopManager;
 
+    [Header("결과창 팝업 이징 설정 (EaseOut / EaseIn)")]
+    [SerializeField] private RectTransform resultPopupTarget;
+    [SerializeField, Min(0.05f)] private float resultPopupDuration = 0.25f;
+
     [Header("GameOver 결과창 텍스트")]
     public TMP_Text gameOverTitleText;
     public TMP_Text victoryTitleText;
@@ -74,6 +78,7 @@ public class UiManager : MonoBehaviour
 
     private static bool skipStartPanel = false;
     private GameLanguage language;
+    private Coroutine resultPopupRoutine;
 
     private InputAction cancelAction;
 
@@ -162,6 +167,7 @@ public class UiManager : MonoBehaviour
             gameOverPanel = result.gameObject;
             gameOverPanel.SetActive(false);
             const string frame = "GamOver/GamOverFrame/";
+            resultPopupTarget = FindHudComponent<RectTransform>(result, "GamOver/GamOverFrame");
             gameOverTitleText = FindHudComponent<TMP_Text>(result, frame + "GameOver");
             victoryTitleText = gameOverTitleText;
             gameOverTimerText = FindHudComponent<TMP_Text>(result, frame + "OverTime/Time (1)/Text");
@@ -320,7 +326,7 @@ public class UiManager : MonoBehaviour
     {
         skipStartPanel = true;
         Time.timeScale = 1f;
-        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        StartCoroutine(HideAndLoadSceneRoutine(SceneManager.GetActiveScene().buildIndex));
     }
 
     public void OnClickExit()
@@ -339,7 +345,14 @@ public class UiManager : MonoBehaviour
     public void OnClickQuit()
     {
         skipStartPanel = false;
-        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        Time.timeScale = 1f;
+        StartCoroutine(HideAndLoadSceneRoutine(SceneManager.GetActiveScene().buildIndex));
+    }
+
+    private IEnumerator HideAndLoadSceneRoutine(int sceneBuildIndex)
+    {
+        yield return StartCoroutine(PlayResultPopupAnimation(false));
+        SceneManager.LoadScene(sceneBuildIndex);
     }
 
     public void UpdateHp(float currentHp, float maxHp)
@@ -452,19 +465,8 @@ public class UiManager : MonoBehaviour
             gameOverTitleText.text = GameLanguage.Translate("Game Over!");
         }
 
-        if (gameOverTimerText != null)
-        {
-            gameOverTimerText.text = FormatTime(elapsedTime);
-        }
-        if (gameOverKillCountText != null)
-        {
-            gameOverKillCountText.text = GameLanguage.Choose($"X: {currentKillCount}", $"처치: {currentKillCount}");
-        }
-        if (gameOverPanel != null)
-        {
-            gameOverPanel.SetActive(true);
-            Time.timeScale = 0f;
-        }
+        ShowResultSummary();
+        OpenResultPanelWithAnimation();
     }
 
     private IEnumerator VictorySequenceRoutine()
@@ -478,6 +480,12 @@ public class UiManager : MonoBehaviour
             victoryTitleText.text = GameLanguage.Translate("Victory!");
         }
 
+        ShowResultSummary();
+        OpenResultPanelWithAnimation();
+    }
+
+    private void ShowResultSummary()
+    {
         if (gameOverTimerText != null)
         {
             gameOverTimerText.text = FormatTime(elapsedTime);
@@ -486,11 +494,104 @@ public class UiManager : MonoBehaviour
         {
             gameOverKillCountText.text = GameLanguage.Choose($"X: {currentKillCount}", $"처치: {currentKillCount}");
         }
-        if (gameOverPanel != null)
+    }
+
+    private void OpenResultPanelWithAnimation()
+    {
+        if (gameOverPanel == null) return;
+
+        gameOverPanel.SetActive(true);
+        Time.timeScale = 0f;
+
+        if (resultPopupRoutine != null)
         {
-            gameOverPanel.SetActive(true);
-            Time.timeScale = 0f;
+            StopCoroutine(resultPopupRoutine);
         }
+        resultPopupRoutine = StartCoroutine(PlayResultPopupAnimation(true));
+    }
+
+    private IEnumerator PlayResultPopupAnimation(bool show)
+    {
+        if (gameOverPanel == null) yield break;
+
+        RectTransform target = GetResultTarget();
+        CanvasGroup group = GetOrAddResultCanvasGroup();
+
+        float elapsed = 0f;
+        float duration = Mathf.Max(0.05f, resultPopupDuration);
+
+        SetResultInteractable(group, false);
+        ApplyResultVisual(target, group, show ? 0f : 1f, show ? 0f : 1f);
+
+        while (elapsed < duration)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float t = Mathf.Clamp01(elapsed / duration);
+            float eased = show ? EaseOut(t) : EaseIn(t);
+
+            float scale = show ? Mathf.Lerp(0f, 1f, eased) : Mathf.Lerp(1f, 0f, eased);
+            float alpha = show ? Mathf.Lerp(0f, 1f, eased) : Mathf.Lerp(1f, 0f, eased);
+            ApplyResultVisual(target, group, scale, alpha);
+
+            yield return null;
+        }
+
+        ApplyResultVisual(target, group, show ? 1f : 0f, show ? 1f : 0f);
+        SetResultInteractable(group, show);
+
+        if (!show)
+        {
+            gameOverPanel.SetActive(false);
+        }
+
+        resultPopupRoutine = null;
+    }
+
+    private float EaseOut(float t)
+    {
+        float inv = 1f - t;
+        return 1f - (inv * inv);
+    }
+
+    private float EaseIn(float t)
+    {
+        return t * t;
+    }
+
+    private RectTransform GetResultTarget()
+    {
+        if (resultPopupTarget != null) return resultPopupTarget;
+        if (gameOverPanel == null) return null;
+
+        resultPopupTarget = gameOverPanel.GetComponent<RectTransform>();
+        return resultPopupTarget;
+    }
+
+    private CanvasGroup GetOrAddResultCanvasGroup()
+    {
+        if (gameOverPanel == null) return null;
+        if (gameOverPanel.TryGetComponent(out CanvasGroup group)) return group;
+
+        return gameOverPanel.AddComponent<CanvasGroup>();
+    }
+
+    private void ApplyResultVisual(RectTransform target, CanvasGroup group, float scale, float alpha)
+    {
+        if (target != null)
+        {
+            target.localScale = Vector3.one * scale;
+        }
+        if (group != null)
+        {
+            group.alpha = alpha;
+        }
+    }
+
+    private void SetResultInteractable(CanvasGroup group, bool active)
+    {
+        if (group == null) return;
+        group.interactable = active;
+        group.blocksRaycasts = active;
     }
 
     public void ToggleOptionUI()
