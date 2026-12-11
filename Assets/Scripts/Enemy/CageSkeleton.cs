@@ -15,10 +15,19 @@ public class CageSkeleton : Monster
         isInitialized = false;
     }
 
+    public void Initialize(Vector2 cageCenter, float duration)
+    {
+        Initialize(cageCenter, duration, shrinkSpeed);
+    }
+
     public void Initialize(Vector2 cageCenter, float duration, float shrinkSpeedOverride)
     {
         centerPos = cageCenter;
-        if (shrinkSpeedOverride > 0f) shrinkSpeed = shrinkSpeedOverride;
+        if (shrinkSpeedOverride > 0f)
+        {
+            shrinkSpeed = shrinkSpeedOverride;
+        }
+
         isInitialized = true;
         ScheduleReturnToPool(duration);
     }

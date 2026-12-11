@@ -21,6 +21,8 @@ public class Monster : MonoBehaviour, IDamageable
     public UiManager uiManager;
 
     private HitFlash hitFlash;
+    private MonsterSpawner spawner;
+    private Coroutine releaseRoutine;
 
     private float slowMultiplier = 1f;
 
@@ -34,11 +36,7 @@ public class Monster : MonoBehaviour, IDamageable
     private int avoidDirection = 0;
 
     private float nextAttackTime;
-
     protected bool isDead = false;
-
-    private MonsterSpawner spawner;
-    private Coroutine releaseCoroutine;
 
     protected virtual void Awake()
     {
@@ -49,11 +47,8 @@ public class Monster : MonoBehaviour, IDamageable
 
     protected virtual void OnEnable()
     {
-        StopReleaseCoroutine();
-        isDead = false;
-        slowMultiplier = 1f;
-        avoidDirection = 0;
-        nextAttackTime = 0f;
+        StopReleaseRoutine();
+        ResetState();
 
         if (playerTarget == null)
         {
@@ -63,7 +58,7 @@ public class Monster : MonoBehaviour, IDamageable
 
     protected virtual void OnDisable()
     {
-        StopReleaseCoroutine();
+        StopReleaseRoutine();
     }
 
     protected virtual void Start()
@@ -83,6 +78,11 @@ public class Monster : MonoBehaviour, IDamageable
         }
     }
 
+    public void SetSpawner(MonsterSpawner ownerSpawner)
+    {
+        spawner = ownerSpawner;
+    }
+
     protected virtual void Update()
     {
         if (playerTarget == null || isDead) return;
@@ -97,37 +97,43 @@ public class Monster : MonoBehaviour, IDamageable
 
             transform.position += (Vector3)direction * CurrentMoveSpeed * Time.deltaTime;
 
-            if (direction.x < 0)
+            if (spriteRenderer != null)
             {
-                spriteRenderer.flipX = true;
-            }
-            else if (direction.x > 0)
-            {
-                spriteRenderer.flipX = false;
+                if (direction.x < 0f)
+                {
+                    spriteRenderer.flipX = true;
+                }
+                else if (direction.x > 0f)
+                {
+                    spriteRenderer.flipX = false;
+                }
             }
         }
     }
 
-    public void SetSpawner(MonsterSpawner ownerSpawner)
-    {
-        spawner = ownerSpawner;
-    }
-
     public virtual void Setup(MonsterData data, UiManager uiManager)
     {
-        StopReleaseCoroutine();
-        isDead = false;
-        slowMultiplier = 1f;
-        avoidDirection = 0;
-        nextAttackTime = 0f;
+        StopReleaseRoutine();
+        ResetState();
 
         monsterData = data;
         this.uiManager = uiManager;
 
-        health = data.maxHp;
-        damage = (int)data.damage;
-        moveSpeed = data.speed;
-        attackTime = data.attackTime;
+        if (monsterData != null)
+        {
+            health = monsterData.maxHp;
+            damage = (int)monsterData.damage;
+            moveSpeed = monsterData.speed;
+            attackTime = monsterData.attackTime;
+        }
+    }
+
+    private void ResetState()
+    {
+        isDead = false;
+        slowMultiplier = 1f;
+        avoidDirection = 0;
+        nextAttackTime = 0f;
     }
 
     public void AddBaseHealthFraction(float fraction)
@@ -156,7 +162,7 @@ public class Monster : MonoBehaviour, IDamageable
             hitFlash.Flash();
         }
 
-        if (health <= 0)
+        if (health <= 0f)
         {
             isDead = true;
             Die();
@@ -192,33 +198,33 @@ public class Monster : MonoBehaviour, IDamageable
 
     protected void ScheduleReturnToPool(float delay)
     {
-        StopReleaseCoroutine();
+        StopReleaseRoutine();
         if (!gameObject.activeInHierarchy)
         {
-            ReturnToPoolImmediate();
+            ReturnToPoolNow();
             return;
         }
 
-        releaseCoroutine = StartCoroutine(ReturnAfterDelay(delay));
+        releaseRoutine = StartCoroutine(ReleaseRoutine(delay));
     }
 
-    private IEnumerator ReturnAfterDelay(float delay)
+    private IEnumerator ReleaseRoutine(float delay)
     {
         yield return new WaitForSeconds(delay);
-        releaseCoroutine = null;
-        ReturnToPoolImmediate();
+        releaseRoutine = null;
+        ReturnToPoolNow();
     }
 
-    private void StopReleaseCoroutine()
+    private void StopReleaseRoutine()
     {
-        if (releaseCoroutine != null)
+        if (releaseRoutine != null)
         {
-            StopCoroutine(releaseCoroutine);
-            releaseCoroutine = null;
+            StopCoroutine(releaseRoutine);
+            releaseRoutine = null;
         }
     }
 
-    protected virtual void ReturnToPoolImmediate()
+    protected virtual void ReturnToPoolNow()
     {
         if (spawner != null)
         {
@@ -226,7 +232,7 @@ public class Monster : MonoBehaviour, IDamageable
         }
         else
         {
-            Destroy(gameObject);
+            gameObject.SetActive(false);
         }
     }
 
