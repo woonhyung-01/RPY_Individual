@@ -1,6 +1,5 @@
-
-using UnityEngine;
 using System;
+using UnityEngine;
 
 public class PlayerHealth : MonoBehaviour
 {
@@ -13,12 +12,25 @@ public class PlayerHealth : MonoBehaviour
     public UiManager uiManager;
 
     [SerializeField] private PlayerInput playerInput;
+    [SerializeField] private PlayerHealthScreenEffect screenEffect;
+
+    private void Awake()
+    {
+        if (screenEffect == null)
+        {
+            screenEffect = FindFirstObjectByType<PlayerHealthScreenEffect>();
+        }
+    }
 
     private void Start()
     {
         Health = HealthMax;
-        uiManager.UpdateHp(Health, HealthMax);
+        if (uiManager != null)
+        {
+            uiManager.UpdateHp(Health, HealthMax);
+        }
     }
+
     public void Damage(float Damage)
     {
 #if UNITY_EDITOR
@@ -32,7 +44,12 @@ public class PlayerHealth : MonoBehaviour
 
         Health -= Mathf.Max(1f, Damage - Armor);
 
-        uiManager.UpdateHp(Health, HealthMax);
+        if (uiManager != null)
+        {
+            uiManager.UpdateHp(Health, HealthMax);
+        }
+
+        screenEffect?.TriggerHitBorder();
 
         if (Health <= 0)
         {
@@ -48,16 +65,23 @@ public class PlayerHealth : MonoBehaviour
     {
         IsDead = true;
 
-        playerInput.enabled = false;
+        if (playerInput != null)
+        {
+            playerInput.enabled = false;
+        }
 
         OnDeath?.Invoke();
     }
+
     public void Heal(float amount)
     {
         if (IsDead || amount <= 0f) return;
 
         Health = Mathf.Min(Health + amount, HealthMax);
 
-        uiManager.UpdateHp(Health, HealthMax);
+        if (uiManager != null)
+        {
+            uiManager.UpdateHp(Health, HealthMax);
+        }
     }
 }

@@ -446,6 +446,7 @@ GameObject:
   - component: {fileID: 141019388}
   - component: {fileID: 141019391}
   - component: {fileID: 141019392}
+  - component: {fileID: 141019393}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -603,6 +604,21 @@ MonoBehaviour:
       m_PostInfinity: 2
       m_RotationOrder: 4
   CustomBlends: {fileID: 0}
+--- !u!114 &141019393
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 141019387}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bb94c5a4d13917941b8d2e066080bf3c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerHealthScreenEffect
+  hitBorderMaterial: {fileID: 2100000, guid: 008f74871076f614c981de1ccf4722d5, type: 2}
+  peakBorderAmount: 0.03
+  flashDuration: 0.2
 --- !u!114 &258465126 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 1704720024906332522, guid: 4a7fe5435c2c4a84e928c740b1b04f29, type: 3}
@@ -2616,6 +2632,10 @@ PrefabInstance:
       propertyPath: uiManager
       value: 
       objectReference: {fileID: 15619976}
+    - target: {fileID: 3444407264250234805, guid: fc98cc4766a8a78458951a1503aaa171, type: 3}
+      propertyPath: screenEffect
+      value: 
+      objectReference: {fileID: 141019393}
     - target: {fileID: 4019491428882045714, guid: fc98cc4766a8a78458951a1503aaa171, type: 3}
       propertyPath: skillKey
       value: HolyWater
