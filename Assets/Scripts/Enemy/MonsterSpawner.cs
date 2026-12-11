@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.Pool;
 
 public class MonsterSpawner : MonoBehaviour
@@ -64,6 +65,14 @@ public class MonsterSpawner : MonoBehaviour
 
     private bool hasStarted = false;
 
+#if UNITY_EDITOR
+    private InputAction spawnBossDebugAction;
+#endif
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    private InputAction spawnCageDebugAction;
+#endif
+
     private void Awake()
     {
         mainCam = Camera.main;
@@ -77,7 +86,80 @@ public class MonsterSpawner : MonoBehaviour
 
         CategorizeMonsters();
         InitializePools();
+        InitializeDebugActions();
     }
+
+    private void InitializeDebugActions()
+    {
+#if UNITY_EDITOR
+        spawnBossDebugAction = new InputAction("SpawnBossDebug", InputActionType.Button, "<Keyboard>/q");
+        spawnBossDebugAction.performed += OnSpawnBossDebugPerformed;
+#endif
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        spawnCageDebugAction = new InputAction("SpawnCageDebug", InputActionType.Button, "<Keyboard>/t");
+        spawnCageDebugAction.performed += OnSpawnCageDebugPerformed;
+#endif
+    }
+
+    private void OnEnable()
+    {
+#if UNITY_EDITOR
+        spawnBossDebugAction?.Enable();
+#endif
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        spawnCageDebugAction?.Enable();
+#endif
+    }
+
+    private void OnDisable()
+    {
+#if UNITY_EDITOR
+        spawnBossDebugAction?.Disable();
+#endif
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        spawnCageDebugAction?.Disable();
+#endif
+    }
+
+    private void OnDestroy()
+    {
+#if UNITY_EDITOR
+        if (spawnBossDebugAction != null)
+        {
+            spawnBossDebugAction.performed -= OnSpawnBossDebugPerformed;
+            spawnBossDebugAction.Dispose();
+        }
+#endif
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (spawnCageDebugAction != null)
+        {
+            spawnCageDebugAction.performed -= OnSpawnCageDebugPerformed;
+            spawnCageDebugAction.Dispose();
+        }
+#endif
+    }
+
+#if UNITY_EDITOR
+    private void OnSpawnBossDebugPerformed(InputAction.CallbackContext context)
+    {
+        if (hasSpawnedBoss || (uiManager != null && uiManager.IsRunOver) || Time.timeScale == 0f) return;
+
+        hasSpawnedBoss = SpawnBoss();
+    }
+#endif
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    private void OnSpawnCageDebugPerformed(InputAction.CallbackContext context)
+    {
+        if (hasSpawnedBoss || (uiManager != null && uiManager.IsRunOver) || Time.timeScale == 0f) return;
+
+        TrySpawnEliteCageEvent();
+    }
+#endif
 
     private void InitializePools()
     {
@@ -229,14 +311,6 @@ public class MonsterSpawner : MonoBehaviour
         if (hasSpawnedBoss || (uiManager != null && uiManager.IsRunOver)) return;
         if (Time.timeScale == 0f) return;
 
-#if UNITY_EDITOR
-        if (Input.GetKeyDown(KeyCode.Q))
-        {
-            hasSpawnedBoss = SpawnBoss();
-            if (hasSpawnedBoss) return;
-        }
-#endif
-
         if (!hasStarted)
         {
             hasStarted = true;
@@ -285,13 +359,6 @@ public class MonsterSpawner : MonoBehaviour
             else
                 nextEliteSpawnAttempt = playTime + 1f;
         }
-
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-        if (Input.GetKeyDown(KeyCode.T))
-        {
-            TrySpawnEliteCageEvent();
-        }
-#endif
     }
 
     private void SpawnWave()

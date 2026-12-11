@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 public class PlayerLevel : MonoBehaviour
 {
@@ -13,6 +14,47 @@ public class PlayerLevel : MonoBehaviour
 
     private int ExperienceToNextLevel => startingLevelExperience + (level - 1) * experienceGrowthPerLevel;
 
+#if UNITY_EDITOR
+    private InputAction gainExpAction;
+#endif
+
+    private void Awake()
+    {
+#if UNITY_EDITOR
+        InitializeDebugActions();
+#endif
+    }
+
+#if UNITY_EDITOR
+    private void InitializeDebugActions()
+    {
+        gainExpAction = new InputAction("GainExpDebug", InputActionType.Button, "<Keyboard>/e");
+        gainExpAction.performed += OnGainExpPerformed;
+    }
+
+    private void OnGainExpPerformed(InputAction.CallbackContext context)
+    {
+        if (Time.timeScale <= 0f || (uiManager != null && uiManager.IsRunOver)) return;
+
+        GameAudio.Play("gem_large_pickup", 0.6f, 0.07f);
+        GainExp(50);
+    }
+#endif
+
+    private void OnEnable()
+    {
+#if UNITY_EDITOR
+        gainExpAction?.Enable();
+#endif
+    }
+
+    private void OnDisable()
+    {
+#if UNITY_EDITOR
+        gainExpAction?.Disable();
+#endif
+    }
+
     private void Start()
     {
         exp = 0;
@@ -23,18 +65,10 @@ public class PlayerLevel : MonoBehaviour
     {
         if (Time.timeScale <= 0f || (uiManager != null && uiManager.IsRunOver)) return;
 
-#if UNITY_EDITOR
-        if (Input.GetKeyDown(KeyCode.E))
-        {
-            GameAudio.Play("gem_large_pickup", 0.6f, 0.07f);
-            GainExp(50);
-            return;
-        }
-#endif
-
         if (exp >= ExperienceToNextLevel)
             CheckLevelUp();
     }
+
     public void GainExp(float amount)
     {
         exp += Mathf.RoundToInt(amount * ExpMultiplier);
@@ -72,5 +106,16 @@ public class PlayerLevel : MonoBehaviour
             GainExp(50);
             Destroy(collision.gameObject);
         }
+    }
+
+    private void OnDestroy()
+    {
+#if UNITY_EDITOR
+        if (gainExpAction != null)
+        {
+            gainExpAction.performed -= OnGainExpPerformed;
+            gainExpAction.Dispose();
+        }
+#endif
     }
 }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 [DefaultExecutionOrder(-100)]
 public class PowerUpManager : MonoBehaviour
@@ -15,6 +16,10 @@ public class PowerUpManager : MonoBehaviour
 
     public event Action<PowerUpType> OnPowerUpChanged;
 
+#if UNITY_EDITOR
+    private InputAction resetPowerUpsAction;
+#endif
+
     private void Awake()
     {
         if (Instance != null && Instance != this)
@@ -28,7 +33,34 @@ public class PowerUpManager : MonoBehaviour
         DontDestroyOnLoad(gameObject);
 
         LoadPowerUps();
+
+#if UNITY_EDITOR
+        InitializeDebugActions();
+#endif
     }
+
+#if UNITY_EDITOR
+    private void InitializeDebugActions()
+    {
+        resetPowerUpsAction = new InputAction("ResetPowerUpsDebug", InputActionType.Button, "<Keyboard>/f6");
+        resetPowerUpsAction.performed += OnResetPowerUpsPerformed;
+    }
+
+    private void OnEnable()
+    {
+        resetPowerUpsAction?.Enable();
+    }
+
+    private void OnDisable()
+    {
+        resetPowerUpsAction?.Disable();
+    }
+
+    private void OnResetPowerUpsPerformed(InputAction.CallbackContext context)
+    {
+        ResetPowerUps();
+    }
+#endif
 
     private void LoadPowerUps()
     {
@@ -109,14 +141,6 @@ public class PowerUpManager : MonoBehaviour
     }
 
 #if UNITY_EDITOR
-    private void Update()
-    {
-        if (Input.GetKeyDown(KeyCode.F6))
-        {
-            ResetPowerUps();
-        }
-    }
-
     private void ResetPowerUps()
     {
         foreach (PowerUpData data in powerUpDatas)
@@ -135,4 +159,20 @@ public class PowerUpManager : MonoBehaviour
         Debug.Log("모든 영구 강화 초기화");
     }
 #endif
+
+    private void OnDestroy()
+    {
+#if UNITY_EDITOR
+        if (resetPowerUpsAction != null)
+        {
+            resetPowerUpsAction.performed -= OnResetPowerUpsPerformed;
+            resetPowerUpsAction.Dispose();
+        }
+#endif
+
+        if (Instance == this)
+        {
+            Instance = null;
+        }
+    }
 }

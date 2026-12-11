@@ -21,25 +21,45 @@ public class PlayerMovement : MonoBehaviour
         PlayerRigidbody.constraints = RigidbodyConstraints2D.FreezeRotation;
         PlayerRigidbody.interpolation = RigidbodyInterpolation2D.Interpolate;
     }
+
     private void Update()
     {
+        if (PlayerInput == null) return;
+
         Vector2 direction = new Vector2(PlayerInput.Side, PlayerInput.Move);
+        UpdateAnimationAndFlip(direction);
+    }
 
-        PlayerAnimator.SetBool(IsMoving, direction.sqrMagnitude > 0.001f);
+    private void FixedUpdate()
+    {
+        if (PlayerInput == null) return;
 
-        if (PlayerInput.Side < 0)
+        Vector2 direction = new Vector2(PlayerInput.Side, PlayerInput.Move).normalized;
+        ApplyMovement(direction);
+    }
+
+    private void UpdateAnimationAndFlip(Vector2 direction)
+    {
+        if (PlayerAnimator != null)
+        {
+            PlayerAnimator.SetBool(IsMoving, direction.sqrMagnitude > 0.001f);
+        }
+
+        if (PlayerSprite == null) return;
+
+        if (PlayerInput.Side < 0f)
         {
             PlayerSprite.flipX = true;
         }
-        else if (PlayerInput.Side > 0)
+        else if (PlayerInput.Side > 0f)
         {
             PlayerSprite.flipX = false;
         }
     }
 
-    private void FixedUpdate()
+    private void ApplyMovement(Vector2 direction)
     {
-        Vector2 direction = new Vector2(PlayerInput.Side, PlayerInput.Move).normalized;
+        if (PlayerRigidbody == null) return;
 
         if (direction == Vector2.zero)
         {
@@ -51,5 +71,4 @@ public class PlayerMovement : MonoBehaviour
         PlayerRigidbody.constraints = RigidbodyConstraints2D.FreezeRotation;
         PlayerRigidbody.linearVelocity = direction * MoveSpeed;
     }
-
 }

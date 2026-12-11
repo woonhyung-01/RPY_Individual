@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 [DefaultExecutionOrder(-100)]
 public class GoldManager : MonoBehaviour
@@ -11,6 +12,11 @@ public class GoldManager : MonoBehaviour
     public event Action<int> OnGoldChanged;
 
     private const string GoldKey = "TotalGold";
+
+#if UNITY_EDITOR
+    private InputAction addGoldAction;
+    private InputAction resetGoldAction;
+#endif
 
     private void Awake()
     {
@@ -24,7 +30,46 @@ public class GoldManager : MonoBehaviour
         DontDestroyOnLoad(gameObject);
 
         Gold = PlayerPrefs.GetInt(GoldKey, 0);
+
+#if UNITY_EDITOR
+        InitializeDebugActions();
+#endif
     }
+
+#if UNITY_EDITOR
+    private void InitializeDebugActions()
+    {
+        addGoldAction = new InputAction("AddGoldDebug", InputActionType.Button, "<Keyboard>/f4");
+        addGoldAction.performed += OnAddGoldPerformed;
+
+        resetGoldAction = new InputAction("ResetGoldDebug", InputActionType.Button, "<Keyboard>/f5");
+        resetGoldAction.performed += OnResetGoldPerformed;
+    }
+
+    private void OnEnable()
+    {
+        addGoldAction?.Enable();
+        resetGoldAction?.Enable();
+    }
+
+    private void OnDisable()
+    {
+        addGoldAction?.Disable();
+        resetGoldAction?.Disable();
+    }
+
+    private void OnAddGoldPerformed(InputAction.CallbackContext context)
+    {
+        AddGold(1000);
+    }
+
+    private void OnResetGoldPerformed(InputAction.CallbackContext context)
+    {
+        Gold = 0;
+        SaveGold();
+        OnGoldChanged?.Invoke(Gold);
+    }
+#endif
 
     public void AddGold(int amount)
     {
@@ -56,20 +101,25 @@ public class GoldManager : MonoBehaviour
         PlayerPrefs.Save();
     }
 
-#if UNITY_EDITOR
-    private void Update()
+    private void OnDestroy()
     {
-        if (Input.GetKeyDown(KeyCode.F4))
+#if UNITY_EDITOR
+        if (addGoldAction != null)
         {
-            AddGold(1000);
+            addGoldAction.performed -= OnAddGoldPerformed;
+            addGoldAction.Dispose();
         }
 
-        if (Input.GetKeyDown(KeyCode.F5))
+        if (resetGoldAction != null)
         {
-            Gold = 0;
-            SaveGold();
-            OnGoldChanged?.Invoke(Gold);
+            resetGoldAction.performed -= OnResetGoldPerformed;
+            resetGoldAction.Dispose();
+        }
+#endif
+
+        if (Instance == this)
+        {
+            Instance = null;
         }
     }
-#endif
 }

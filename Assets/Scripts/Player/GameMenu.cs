@@ -1,39 +1,74 @@
-
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
 public class GameMenu : MonoBehaviour
 {
     public GameObject MenuWindow;
 
+    private InputAction toggleMenuAction;
+
+    private void Awake()
+    {
+        toggleMenuAction = new InputAction("ToggleMenu", InputActionType.Button, "<Keyboard>/escape");
+        toggleMenuAction.performed += OnToggleMenuPerformed;
+    }
+
     private void Start()
     {
-        MenuWindow.SetActive(false);
+        if (MenuWindow != null)
+        {
+            MenuWindow.SetActive(false);
+        }
         Time.timeScale = 1f;
     }
 
-   private void Update()
+    private void OnEnable()
     {
-        if (Input.GetKeyDown(KeyCode.Escape))
+        if (toggleMenuAction != null)
         {
-            
-            if (MenuWindow.activeSelf == true)
-            {
-                MenuWindow.SetActive(false);
-                Time.timeScale = 1f;
-            }
-            else
-            {
-                MenuWindow.SetActive(true);
-                Time.timeScale = 0f;
-            }
+            toggleMenuAction.Enable();
         }
+    }
+
+    private void OnDisable()
+    {
+        if (toggleMenuAction != null)
+        {
+            toggleMenuAction.Disable();
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (toggleMenuAction != null)
+        {
+            toggleMenuAction.performed -= OnToggleMenuPerformed;
+            toggleMenuAction.Dispose();
+        }
+    }
+
+    private void OnToggleMenuPerformed(InputAction.CallbackContext context)
+    {
+        ToggleMenu();
+    }
+
+    public void ToggleMenu()
+    {
+        if (MenuWindow == null) return;
+
+        bool nextState = !MenuWindow.activeSelf;
+        MenuWindow.SetActive(nextState);
+        Time.timeScale = nextState ? 0f : 1f;
     }
 
     // Continue 버튼
     public void Continue()
     {
-        MenuWindow.SetActive(false);
+        if (MenuWindow != null)
+        {
+            MenuWindow.SetActive(false);
+        }
         Time.timeScale = 1f;
     }
 

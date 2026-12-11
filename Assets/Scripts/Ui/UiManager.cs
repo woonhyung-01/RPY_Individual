@@ -1,11 +1,10 @@
 using System.Collections;
-using UnityEngine;
-using UnityEngine.UI;
-using UnityEngine.SceneManagement;
-using TMPro;
 using System.Collections.Generic;
-
-
+using TMPro;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 public class UiManager : MonoBehaviour
 {
@@ -56,6 +55,7 @@ public class UiManager : MonoBehaviour
         public string key;
         public GameObject iconObj;
     }
+
     public static UiManager Instance { get; private set; }
 
     [Header("아이콘 슬롯")]
@@ -64,6 +64,24 @@ public class UiManager : MonoBehaviour
 
     private readonly Dictionary<string, GameObject> skillMap = new Dictionary<string, GameObject>();
     private readonly Dictionary<string, GameObject> passiveMap = new Dictionary<string, GameObject>();
+
+    private float elapsedTime = 0f;
+    private bool isGameOver = false;
+    private int currentKillCount = 0;
+    private int currentCoinCount = 0;
+    private float targetExpRatio = 0f;
+    private int lastLevel = 1;
+
+    private static bool skipStartPanel = false;
+    private GameLanguage language;
+
+    private InputAction cancelAction;
+
+#if UNITY_EDITOR
+    private InputAction testDamageAction;
+    private InputAction testHealAction;
+    private InputAction testExpAction;
+#endif
 
     private void Awake()
     {
@@ -77,6 +95,55 @@ public class UiManager : MonoBehaviour
         if (hudPrefab != null) BindHud();
         InitIconMap(skillSlots, skillMap);
         InitIconMap(passiveSlots, passiveMap);
+
+        InitializeInputActions();
+    }
+
+    private void InitializeInputActions()
+    {
+        cancelAction = new InputAction("CancelMenu", InputActionType.Button, "<Keyboard>/escape");
+        cancelAction.performed += OnCancelPerformed;
+
+#if UNITY_EDITOR
+        testDamageAction = new InputAction("TestDamage", InputActionType.Button, "<Keyboard>/1");
+        testDamageAction.performed += OnTestDamagePerformed;
+
+        testHealAction = new InputAction("TestHeal", InputActionType.Button, "<Keyboard>/2");
+        testHealAction.performed += OnTestHealPerformed;
+
+        testExpAction = new InputAction("TestExp", InputActionType.Button, "<Keyboard>/3");
+        testExpAction.performed += OnTestExpPerformed;
+#endif
+    }
+
+    private void OnEnable()
+    {
+        cancelAction?.Enable();
+
+#if UNITY_EDITOR
+        testDamageAction?.Enable();
+        testHealAction?.Enable();
+        testExpAction?.Enable();
+#endif
+    }
+
+    private void OnDisable()
+    {
+        cancelAction?.Disable();
+
+#if UNITY_EDITOR
+        testDamageAction?.Disable();
+        testHealAction?.Disable();
+        testExpAction?.Disable();
+#endif
+    }
+
+    private void OnCancelPerformed(InputAction.CallbackContext context)
+    {
+        if (shopManager != null && shopManager.IsOpen)
+            shopManager.CloseShop();
+        else
+            ToggleOptionUI();
     }
 
     private void BindHud()
@@ -142,17 +209,6 @@ public class UiManager : MonoBehaviour
         return null;
     }
 
-
-    private float elapsedTime = 0f;
-    private bool isGameOver = false;
-    private int currentKillCount = 0;
-    private int currentCoinCount = 0;
-    private float targetExpRatio = 0f;
-    private int lastLevel = 1;
-
-    private static bool skipStartPanel = false;
-    private GameLanguage language;
-
     private void Start()
     {
         if (startPanel != null)
@@ -208,18 +264,6 @@ public class UiManager : MonoBehaviour
         {
             expBar.fillAmount = Mathf.Lerp(expBar.fillAmount, targetExpRatio, Time.deltaTime * 10f);
         }
-
-        if (Input.GetKeyDown(KeyCode.Escape))
-        {
-            if (shopManager != null && shopManager.IsOpen)
-                shopManager.CloseShop();
-            else
-                ToggleOptionUI();
-        }
-
-#if UNITY_EDITOR
-        if (!isGameOver) RunTestInputs();
-#endif
     }
 
     private void InitIconMap(List<SlotEntry> entries, Dictionary<string, GameObject> map)
@@ -231,7 +275,6 @@ public class UiManager : MonoBehaviour
         {
             if (string.IsNullOrEmpty(entry.key) || entry.iconObj == null) continue;
 
-            // 처음엔 꺼진 상태로 시작
             entry.iconObj.SetActive(false);
 
             if (!map.ContainsKey(entry.key))
@@ -273,15 +316,13 @@ public class UiManager : MonoBehaviour
         }
     }
 
-
     public void OnClickRestart()
     {
         skipStartPanel = true;
-
         Time.timeScale = 1f;
-
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
+
     public void OnClickExit()
     {
         Application.Quit();
@@ -298,7 +339,6 @@ public class UiManager : MonoBehaviour
     public void OnClickQuit()
     {
         skipStartPanel = false;
-
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 
@@ -329,6 +369,32 @@ public class UiManager : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (cancelAction != null)
+        {
+            cancelAction.performed -= OnCancelPerformed;
+            cancelAction.Dispose();
+        }
+
+#if UNITY_EDITOR
+        if (testDamageAction != null)
+        {
+            testDamageAction.performed -= OnTestDamagePerformed;
+            testDamageAction.Dispose();
+        }
+
+        if (testHealAction != null)
+        {
+            testHealAction.performed -= OnTestHealPerformed;
+            testHealAction.Dispose();
+        }
+
+        if (testExpAction != null)
+        {
+            testExpAction.performed -= OnTestExpPerformed;
+            testExpAction.Dispose();
+        }
+#endif
+
         language?.Dispose();
     }
 
@@ -352,7 +418,6 @@ public class UiManager : MonoBehaviour
 
     private void RefreshKillCount()
     {
-
         if (killCountText != null)
             killCountText.text = showRunGoldUnderKills
                 ? GameLanguage.Choose($"X: {currentKillCount}\nGold: {currentCoinCount:N0}", $"처치: {currentKillCount}\n골드: {currentCoinCount:N0}")
@@ -401,6 +466,7 @@ public class UiManager : MonoBehaviour
             Time.timeScale = 0f;
         }
     }
+
     private IEnumerator VictorySequenceRoutine()
     {
         yield return new WaitForSecondsRealtime(0.1f);
@@ -501,35 +567,33 @@ public class UiManager : MonoBehaviour
     private int testLevel = 1;
     private int testKills = 0;
 
-    private void RunTestInputs()
+    private void OnTestDamagePerformed(InputAction.CallbackContext context)
     {
-        if (Input.GetKeyDown(KeyCode.Alpha1))
+        if (isGameOver) return;
+        testHp -= 25f;
+        UpdateHp(testHp, testMaxHp);
+    }
+
+    private void OnTestHealPerformed(InputAction.CallbackContext context)
+    {
+        if (isGameOver) return;
+        testHp = Mathf.Min(testHp + 25f, testMaxHp);
+        UpdateHp(testHp, testMaxHp);
+    }
+
+    private void OnTestExpPerformed(InputAction.CallbackContext context)
+    {
+        if (isGameOver) return;
+        UpdateKillCount(testKills);
+
+        testExp += 35f;
+        while (testExp >= testMaxExp)
         {
-            testHp -= 25f;
-            UpdateHp(testHp, testMaxHp);
+            testExp -= testMaxExp;
+            testMaxExp = Mathf.Round(testMaxExp * 1.2f);
+            testLevel++;
         }
-
-        if (Input.GetKeyDown(KeyCode.Alpha2))
-        {
-            testHp = Mathf.Min(testHp + 25f, testMaxHp);
-            UpdateHp(testHp, testMaxHp);
-        }
-
-        if (Input.GetKeyDown(KeyCode.Alpha3))
-        {
-            UpdateKillCount(testKills);
-
-            testExp += 35f;
-            while (testExp >= testMaxExp)
-            {
-                testExp -= testMaxExp;
-                testMaxExp = Mathf.Round(testMaxExp * 1.2f);
-                testLevel++;
-            }
-            UpdateExp(testExp, testMaxExp, testLevel);
-        }
-
-
+        UpdateExp(testExp, testMaxExp, testLevel);
     }
 #endif
 }
